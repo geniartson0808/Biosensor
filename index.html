@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<title>Glucose / Lactate 색 기반 분석</title>
+<style>
+  body {
+    font-family: Arial, sans-serif;
+    text-align: center;
+    margin: 20px;
+  }
+  canvas {
+    border: 2px solid black;
+    max-width: 100%;
+    touch-action: none;
+  }
+</style>
+</head>
+<body>
+
+<h2>Glucose / Lactate 색 기반 분석</h2>
+
+<input type="file" id="upload" accept="image/*"><br><br>
+
+<canvas id="canvas"></canvas>
+
+<p>
+① 표준 RGB (빨강 → 초록 → 파랑) 클릭<br>
+② Lactate 클릭<br>
+③ Glucose 클릭
+</p>
+
+<h3 id="result"></h3>
+
+<script>
+const canvas = document.getElementById("canvas");
+const ctx = canvas.getContext("2d");
+const upload = document.getElementById("upload");
+const result = document.getElementById("result");
+
+let clicks = [];
+
+// 이미지 업로드 처리
+upload.addEventListener("change", e => {
+  const file = e.target.files[0];
+  if (!file) return;
+
+  const img = new Image();
+  img.onload = () => {
+    const maxWidth = 500;
+    const scale = Math.min(1, maxWidth / img.width);
+
+    canvas.width = img.width * scale;
+    canvas.height = img.height * scale;
+
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+
+    clicks = [];
+    result.innerText = "이미지 로드 완료. 클릭을 시작하세요.";
+  };
+
+  img.src = URL.createObjectURL(file);
+});
+
+// 캔버스 클릭 처리 (모바일/PC 공통)
+canvas.addEventListener("click", e => {
+  if (clicks.length >= 5) return;
+
+  const rect = canvas.getBoundingClientRect();
+  const x = Math.floor(e.clientX - rect.left);
+  const y = Math.floor(e.clientY - rect.top);
+
+  const pixel = ctx.getImageData(x, y, 1, 1).data;
+  clicks.push(pixel);
+
+  result.innerText = 클릭 ${clicks.length} / 5 완료;
+
+  if (clicks.length === 5) analyze();
+});
+
+// 분석 함수
+function analyze() {
+  const [R, G, B, lact, gluc] = clicks;
+
+  // 조명 보정 (RGB 평균 기준)
+  const ref = 255;
+  const avgStd = (R[0] + G[1] + B[2]) / 3;
+  const correction = ref / avgStd;
+
+  const lactSignal = lact[0] * correction;
+  const glucSignal = gluc[0] * correction;
+
+  // 질환 판단 (예시 기준)
+  let diagnosis = "정상 범위";
+
+  if (lactSignal > 180 && glucSignal < 80) {
+    diagnosis = "고젖산-저혈당: 패혈증 또는 조직 저산소증 위험";
+  } else if (lactSignal > 180 && glucSignal > 180) {
+    diagnosis = "고젖산-고혈당: 당뇨성 케톤산증 가능성";
+  } else if (lactSignal > 180) {
+    diagnosis = "젖산 상승: 대사성 스트레스 가능";
+  }
+
+  result.innerText =
+    분석 완료\n\n +
+    Lactate 신호값: ${lactSignal.toFixed(1)}\n +
+    Glucose 신호값: ${glucSignal.toFixed(1)}\n\n +
+    판단: ${diagnosis};
+}
+</script>
+
+</body>
+</html>
